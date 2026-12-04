@@ -7,9 +7,8 @@ Mighty SDK works over USB Ethernet (for laptops, Raspberry Pi, and other USB hos
 When you want to read Mighty’s live 3D pose on a microcontroller—such as an **ESP32**,
 **Arduino**, **Teensy**, or **RP2040**—connect directly over **UART**.
 
-On-device [Lua](/docs/lua) owns Mighty’s serial port, so you can stream poses in a
-simple text or binary format (or MAVLink/CRSF) without a host computer or browser
-connected.
+Use on-device [Lua](/docs/lua) to stream poses over UART in a simple text or
+binary format (or MAVLink/CRSF) without a host computer or browser connected.
 
 - [ESP32 setup guide](/docs/uart/esp32)
 - [Arduino setup guide](/docs/uart/arduino)
@@ -18,9 +17,9 @@ connected.
 ## Pinout & wiring
 
 Mighty exposes its UART and power pins on the **6-pin 1.0 mm JST SH** connector
-(`SM06B-SRSS-TB`) on the **front (lens) side** of the board.
+on the **front (lens) side** of the board.
 
-<img src="/uart/pinout.svg" alt="Mighty Camera V3 6-pin JST SH pinout (left to right: Pin 6 PWM, Pin 5 SYNC, Pin 4 GND, Pin 3 RXD, Pin 2 TXD, Pin 1 VIN) and UART crossover wiring to an ESP32 or Arduino." width={1120} height={660} style={{ width: "100%", height: "auto" }} />
+<img src="/uart/pinout.svg" alt="Mighty Camera 6-pin JST SH pinout (left to right: Pin 6 PWM, Pin 5 SYNC, Pin 4 GND, Pin 3 RXD, Pin 2 TXD, Pin 1 VIN) and UART crossover wiring to an ESP32 or Arduino." width={1120} height={660} style={{ width: "100%", height: "auto" }} />
 
 Looking at the **front (lens) side** with the 6-pin connector at the top and USB-C
 on the back bottom edge, pins run **left to right** from Pin 6 to Pin 1, matching
@@ -84,9 +83,8 @@ See the [Pose Guide](/docs/sdk/pose) for coordinate frame conventions.
 
 - **Lower baud rates:** Change `Serial.begin(230400)` in `setup()` to any integer rate
   between `1200` and `1000000` (for example `115200` or `57600` for slower boards).
-- **Binary packets:** Replace the `packet(p)` function in the Lua recipe with
-  `string.pack(...)` and your own header/CRC. `Serial.tryWriteRaw()` is byte-exact
-  (preserves `0x00`, `0x0A`, and `0x0D`) and admits either a complete packet or none.
+- **Binary packets:** Replace `packet(p)` in the Lua recipe with `string.pack(...)`
+  and your own header/CRC — `Serial.tryWriteRaw()` sends raw binary bytes unchanged.
 - **Bidirectional commands:** Read incoming bytes from your MCU with `Serial.readBytes()`
   and trigger `Mighty.command_async("start_vio")`, `"stop_vio"`, or `Mighty.reset_vio_pose(...)`.
   See the [Lua API reference](/docs/lua) for all available commands.

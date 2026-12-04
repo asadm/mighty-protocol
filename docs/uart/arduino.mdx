@@ -34,8 +34,8 @@ board silkscreen.
 3. Adjust `Serial.begin(...)` in `setup()` to match your Arduino board:
    - **Arduino Mega / Due / Teensy / RP2040 (HardwareSerial):** `115200` or `230400` works well.
    - **Arduino Uno / Nano (`SoftwareSerial`):** Change `Serial.begin(230400)` to
-     `Serial.begin(38400)` (or `57600`) and optionally throttle the loop (for example,
-     skip samples when `elapsed < 50` ms for ~20 Hz) so `SoftwareSerial` does not drop bytes.
+     `Serial.begin(38400)` (or `57600`) and optionally add a send-interval timer in
+     `loop()` (for example every `50` ms for ~20 Hz) so `SoftwareSerial` does not drop bytes.
 4. Click **Save + Reload**.
 
 ## 3. Arduino sketch (HardwareSerial — Mega, Teensy, RP2040, Nano Every)
