@@ -1,0 +1,117 @@
+---
+title: ESP32 Guide
+description: Wire Mighty Camera to an ESP32 over 3.3 V HardwareSerial and parse live 60 Hz 3D pose.
+---
+
+ESP32 boards use **native 3.3 V logic** and include multiple hardware UARTs, making
+them a direct, reliable match for Mighty’s high-rate UART stream at **230400 baud**.
+
+## 1. Wiring
+
+Use a dedicated hardware UART (such as `Serial2` on GPIO 16 / GPIO 17) so `Serial`
+stays free for USB debugging in the Arduino Serial Monitor.
+
+| Mighty 6-pin JST SH | ESP32 | Notes |
+| --- | --- | --- |
+| Pin 2 (`TXD`) | `GPIO 16` (`RX2`) | Mighty pose output → ESP32 input |
+| Pin 3 (`RXD`) | `GPIO 17` (`TX2`) | Optional (for MCU → Mighty commands) |
+| Pin 4 (`GND`) | `GND` | Required shared ground |
+| Pin 1 (`VIN`) | `5V` / `VIN` (3–15 V) | Optional if powering Mighty via USB-C |
+
+> Do not power Mighty from the ESP32’s 3.3 V regulator unless it can comfortably supply
+> at least 0.8 W peak (~250 mA at 3.3 V) in addition to the ESP32. Using the 5 V rail
+> or a dedicated 3–15 V supply on `VIN` is recommended.
+
+See the [pinout diagram](/docs/uart#pinout--wiring) to confirm pin positions on the
+board silkscreen.
+
+## 2. Install the Lua script on Mighty
+
+1. Connect Mighty over USB and open the [Lua editor](/code).
+2. Click **RESET** → **High-rate pose over UART (60 Hz target)** → **Replace + Reload**.
+3. Confirm in the web editor log that `High-rate pose target Hz 60` appears and pose
+   packets are being queued.
+
+## 3. ESP32 sketch (Arduino framework)
+
+This sketch reads CRLF-terminated `POSE,...` lines from `Serial2` at `230400` baud
+without heap allocation and prints parsed position and quaternion values to USB `Serial`.
+
+```cpp
+#include <Arduino.h>
+
+static constexpr int MIGHTY_RX_PIN = 16; // Connect to Mighty Pin 2 (TXD)
+static constexpr int MIGHTY_TX_PIN = 17; // Connect to Mighty Pin 3 (RXD, optional)
+static constexpr uint32_t MIGHTY_BAUD = 230400;
+
+struct MightyPose {
+  uint64_t timestamp_ns;
+  uint32_t sequence;
+  float x, y, z;
+  float qx, qy, qz, qw;
+};
+
+static char lineBuf[192];
+static size_t lineLen = 0;
+
+bool parsePoseLine(const char* line, MightyPose& out) {
+  if (strncmp(line, "POSE,", 5) != 0) return false;
+  unsigned long long ts = 0;
+  unsigned long seq = 0;
+  int matched = sscanf(
+    line + 5,
+    "%llu,%lu,%f,%f,%f,%f,%f,%f,%f",
+    &ts, &seq,
+    &out.x, &out.y, &out.z,
+    &out.qx, &out.qy, &out.qz, &out.qw
+  );
+  if (matched != 9) return false;
+  out.timestamp_ns = static_cast<uint64_t>(ts);
+  out.sequence = static_cast<uint32_t>(seq);
+  return true;
+}
+
+void setup() {
+  Serial.begin(115200);
+  Serial2.begin(MIGHTY_BAUD, SERIAL_8N1, MIGHTY_RX_PIN, MIGHTY_TX_PIN);
+  Serial.println("Waiting for Mighty pose over UART...");
+}
+
+void loop() {
+  while (Serial2.available() > 0) {
+    char c = static_cast<char>(Serial2.read());
+    if (c == '\r') continue;
+    if (c == '\n') {
+      lineBuf[lineLen] = '\0';
+      MightyPose pose;
+      if (parsePoseLine(lineBuf, pose)) {
+        Serial.printf(
+          "seq=%lu pos=(%.3f, %.3f, %.3f) quat=(%.3f, %.3f, %.3f, %.3f)\n",
+          static_cast<unsigned long>(pose.sequence),
+          pose.x, pose.y, pose.z,
+          pose.qx, pose.qy, pose.qz, pose.qw
+        );
+      }
+      lineLen = 0;
+    } else if (lineLen + 1 < sizeof(lineBuf)) {
+      lineBuf[lineLen++] = c;
+    } else {
+      // Line overflow: discard and resync on next newline
+      lineLen = 0;
+    }
+  }
+}
+```
+
+> **ESP32-S3 / ESP32-C3 note:** Pin numbers for `Serial1`/`Serial2` differ by module.
+> Pick any two free GPIOs and pass them to `Serial1.begin(230400, SERIAL_8N1, rxPin, txPin)`.
+
+## Troubleshooting
+
+- **No output in Serial Monitor:** Verify `TXD → RX2` crossover and shared `GND`. Check
+  the [Lua editor](/code) logs over USB to confirm VIO is initialized and packets are
+  being queued (`Pose packets queued ...`).
+- **Garbled characters:** Confirm both the Lua script (`Serial.begin(230400)`) and the
+  ESP32 (`MIGHTY_BAUD`) use the exact same baud rate.
+- **Brownouts on startup:** If Mighty resets when VIO starts, power `VIN` from a stable
+  5 V or 3–15 V supply instead of the ESP32’s 3.3 V pin.

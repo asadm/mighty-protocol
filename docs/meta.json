@@ -6,6 +6,7 @@
     "recording",
     "calibration",
     "flight-controller",
+    "uart",
     "loop-closure",
     "updating-firmware",
     "analog-video",

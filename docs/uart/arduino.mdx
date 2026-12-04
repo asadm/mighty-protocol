@@ -1,0 +1,138 @@
+---
+title: Arduino Guide
+description: Connect Mighty Camera to an Arduino (Mega, Nano, Uno, Teensy, or RP2040) over UART with safe 3.3 V logic handling.
+---
+
+You can read Mighty’s live 3D pose on any Arduino-compatible board over UART. Because
+classic AVR Arduinos (Uno, Nano, Mega) run at **5 V logic** and have tighter serial
+buffers, pay close attention to **voltage levels** and **baud rate**.
+
+## 1. Logic levels & wiring
+
+> **Important (5 V boards):** Mighty’s `TXD` and `RXD` are **3.3 V logic and not 5 V
+> tolerant**. Never connect a 5 V Arduino `TX` pin directly to Mighty `RXD`.
+> - For **receive-only** pose streaming, leave Mighty `RXD` disconnected—Mighty’s 3.3 V
+>   `TXD` high level is safely read by 5 V Arduino inputs.
+> - For **bidirectional** commands on a 5 V board, place a 3.3 V logic level shifter
+>   (or a resistor divider) between Arduino `TX` and Mighty `RXD`.
+> - On **3.3 V Arduino boards** (Nano 33, Zero, MKR, Due, RP2040, Teensy), wire directly.
+
+| Mighty 6-pin JST SH | Arduino (Mega / HardwareSerial) | Arduino Uno / Nano (`SoftwareSerial`) |
+| --- | --- | --- |
+| Pin 2 (`TXD`) | `RX1` (Pin 19 on Mega) | Digital Pin `10` (`SOFT_RX`) |
+| Pin 3 (`RXD`) | *Leave unconnected* (or via 3.3 V level shifter) | *Leave unconnected* (or via 3.3 V level shifter) |
+| Pin 4 (`GND`) | `GND` | `GND` |
+| Pin 1 (`VIN`) | `5V` (or external 3–15 V supply) | `5V` (or external 3–15 V supply) |
+
+See the [pinout diagram](/docs/uart#pinout--wiring) to confirm pin positions on the
+board silkscreen.
+
+## 2. Match the baud rate in Lua
+
+1. Connect Mighty over USB and open the [Lua editor](/code).
+2. Click **RESET** → **High-rate pose over UART (60 Hz target)** → **Replace + Reload**.
+3. Adjust `Serial.begin(...)` in `setup()` to match your Arduino board:
+   - **Arduino Mega / Due / Teensy / RP2040 (HardwareSerial):** `115200` or `230400` works well.
+   - **Arduino Uno / Nano (`SoftwareSerial`):** Change `Serial.begin(230400)` to
+     `Serial.begin(38400)` (or `57600`) and optionally throttle the loop (for example,
+     skip samples when `elapsed < 50` ms for ~20 Hz) so `SoftwareSerial` does not drop bytes.
+4. Click **Save + Reload**.
+
+## 3. Arduino sketch (HardwareSerial — Mega, Teensy, RP2040, Nano Every)
+
+Avoids Arduino `String` heap fragmentation and parses each `POSE,...` line with
+`strtok` / `atof` (AVR `sscanf` omits `%f` by default).
+
+```cpp
+#include <Arduino.h>
+
+// Uses Serial1 (e.g. Pin 19 RX1 on Arduino Mega, Pin 0 RX on Nano Every / Teensy / RP2040).
+// Match this baud rate to Serial.begin(...) in your Mighty Lua script.
+static constexpr uint32_t MIGHTY_BAUD = 115200;
+
+struct MightyPose {
+  float x, y, z;
+  float qx, qy, qz, qw;
+};
+
+static char lineBuf[160];
+static size_t lineLen = 0;
+
+bool parsePoseLine(char* line, MightyPose& out) {
+  // Expected: POSE,timestamp_ns,sequence,x,y,z,qx,qy,qz,qw
+  char* tok = strtok(line, ",");
+  if (!tok || strcmp(tok, "POSE") != 0) return false;
+
+  // Skip timestamp_ns and sequence
+  if (!strtok(nullptr, ",")) return false;
+  if (!strtok(nullptr, ",")) return false;
+
+  float* fields[7] = { &out.x, &out.y, &out.z, &out.qx, &out.qy, &out.qz, &out.qw };
+  for (int i = 0; i < 7; ++i) {
+    tok = strtok(nullptr, ",");
+    if (!tok) return false;
+    *fields[i] = static_cast<float>(atof(tok));
+  }
+  return true;
+}
+
+void setup() {
+  Serial.begin(115200);
+  Serial1.begin(MIGHTY_BAUD);
+  Serial.println(F("Waiting for Mighty pose on Serial1..."));
+}
+
+void loop() {
+  while (Serial1.available() > 0) {
+    char c = static_cast<char>(Serial1.read());
+    if (c == '\r') continue;
+    if (c == '\n') {
+      lineBuf[lineLen] = '\0';
+      MightyPose pose;
+      if (parsePoseLine(lineBuf, pose)) {
+        Serial.print(F("pos: "));
+        Serial.print(pose.x, 3); Serial.print(',');
+        Serial.print(pose.y, 3); Serial.print(',');
+        Serial.print(pose.z, 3);
+        Serial.print(F("  quat: "));
+        Serial.print(pose.qx, 3); Serial.print(',');
+        Serial.print(pose.qy, 3); Serial.print(',');
+        Serial.print(pose.qz, 3); Serial.print(',');
+        Serial.println(pose.qw, 3);
+      }
+      lineLen = 0;
+    } else if (lineLen + 1 < sizeof(lineBuf)) {
+      lineBuf[lineLen++] = c;
+    } else {
+      lineLen = 0;
+    }
+  }
+}
+```
+
+### Using Arduino Uno or Nano (`SoftwareSerial`)
+
+On boards with only one hardware UART, swap `Serial1` for `SoftwareSerial`:
+
+```cpp
+#include <SoftwareSerial.h>
+
+static constexpr uint8_t SOFT_RX = 10; // Connect to Mighty Pin 2 (TXD)
+static constexpr uint8_t SOFT_TX = 11; // Leave unconnected unless level-shifted
+SoftwareSerial mightySerial(SOFT_RX, SOFT_TX);
+
+// In setup():
+//   mightySerial.begin(38400); // Match Serial.begin(38400) in Lua
+// In loop():
+//   read from mightySerial instead of Serial1
+```
+
+## Troubleshooting
+
+- **Dropped or corrupted lines on Uno/Nano:** `SoftwareSerial` cannot keep up at
+  `115200`–`230400` baud. Lower both sides to `38400` baud and reduce the Lua send rate
+  to 10–20 Hz, or switch to a board with a spare hardware UART (Mega, ESP32, RP2040, Teensy).
+- **`sscanf` returns zeros on AVR:** Standard AVR libc disables `%f` in `sscanf`. Use
+  the `strtok` + `atof` parser shown above.
+- **No data at all:** Confirm `GND` is shared, `Mighty TXD` goes to Arduino `RX`, and
+  check the [Lua editor](/code) logs to verify VIO has initialized.

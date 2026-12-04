@@ -1,0 +1,92 @@
+---
+title: UART & Microcontrollers
+description: Connect Mighty Camera to an ESP32, Arduino, or other microcontroller over 3.3 V UART without USB or the host SDK.
+---
+
+Mighty SDK works over USB Ethernet (for laptops, Raspberry Pi, and other USB hosts).
+When you want to read Mighty’s live 3D pose on a microcontroller—such as an **ESP32**,
+**Arduino**, **Teensy**, or **RP2040**—connect directly over **UART**.
+
+On-device [Lua](/docs/lua) owns Mighty’s serial port, so you can stream poses in a
+simple text or binary format (or MAVLink/CRSF) without a host computer or browser
+connected.
+
+- [ESP32 setup guide](/docs/uart/esp32)
+- [Arduino setup guide](/docs/uart/arduino)
+- Looking for drone flight controllers? See [Flight-controller integration](/docs/flight-controller).
+
+## Pinout & wiring
+
+Mighty exposes its UART and power pins on the **6-pin 1.0 mm JST SH** connector
+(`SM06B-SRSS-TB`) on the **front (lens) side** of the board.
+
+<img src="/uart/pinout.svg" alt="Mighty Camera V3 6-pin JST SH pinout (left to right: Pin 6 PWM, Pin 5 SYNC, Pin 4 GND, Pin 3 RXD, Pin 2 TXD, Pin 1 VIN) and UART crossover wiring to an ESP32 or Arduino." width={1120} height={660} style={{ width: "100%", height: "auto" }} />
+
+Looking at the **front (lens) side** with the 6-pin connector at the top and USB-C
+on the back bottom edge, pins run **left to right** from Pin 6 to Pin 1, matching
+the PCB silkscreen:
+
+| Position (L → R) | Pin | Silkscreen | Signal | Notes |
+| --- | --- | --- | --- | --- |
+| 1 (leftmost) | Pin 6 | `PWM` | Analog video / camera sync | Leave unconnected for UART |
+| 2 | Pin 5 | `SYNC` | Camera frame sync (FSYNC, 3.3 V) | Leave unconnected for UART |
+| 3 | Pin 4 | `GND` | Ground | **Required** shared ground with MCU |
+| 4 | Pin 3 | `RXD` | UART RX (3.3 V input) | Connect to MCU TX (optional if receive-only) |
+| 5 | Pin 2 | `TXD` | UART TX (3.3 V output) | Connect to MCU RX |
+| 6 (rightmost) | Pin 1 | `VIN` | Power input (3–15 V DC) | Optional if powering Mighty via USB-C |
+
+> **3.3 V logic only:** Mighty’s `TXD` and `RXD` pins use **3.3 V non-inverted 8N1**
+> logic and are **not 5 V tolerant**. Wire 3.3 V boards (ESP32, RP2040, Teensy)
+> directly. On 5 V Arduinos (Uno, Nano, Mega), use a 3.3 V logic level shifter on
+> `MCU TX → Mighty RXD`, or leave `RXD` disconnected if you only need to receive poses.
+> Always verify pin positions against the silkscreen rather than cable wire colors.
+
+## One-time Mighty setup (Lua)
+
+Before wiring to your microcontroller, install a UART output script on Mighty using
+the browser [Lua editor](/code) over USB:
+
+1. Plug Mighty into your computer over USB and open [mightycamera.com/code](/code).
+2. Click **RESET** to open the recipe picker and select **High-rate pose over UART (60 Hz target)**,
+   or copy the script below.
+3. Click **Save + Reload**. Your script is saved on Mighty and runs automatically on boot
+   without a browser or USB host.
+
+<details>
+<summary>High-rate pose over UART (60 Hz target)</summary>
+
+<LuaRecipeCode id="high-rate-pose-uart" />
+
+</details>
+
+Use plain `print()` in Lua for debug logs in the `/code` web editor—it does not inject
+text into the UART stream.
+
+## Default wire format
+
+The **High-rate pose over UART** recipe sends one CRLF-terminated ASCII line per fresh
+full-6DoF pose at **230400 baud, 8N1**:
+
+```text
+POSE,<timestamp_ns>,<sequence>,<x>,<y>,<z>,<qx>,<qy>,<qz>,<qw>\r\n
+```
+
+| Field | Units / meaning |
+| --- | --- |
+| `timestamp_ns` | Monotonic device timestamp in nanoseconds (decimal integer string) |
+| `sequence` | Incrementing pose counter |
+| `x, y, z` | Position in metres in the `odom` frame |
+| `qx, qy, qz, qw` | `base_link` orientation quaternion in `xyzw` order |
+
+See the [Pose Guide](/docs/sdk/pose) for coordinate frame conventions.
+
+### Customizing baud rate or framing
+
+- **Lower baud rates:** Change `Serial.begin(230400)` in `setup()` to any integer rate
+  between `1200` and `1000000` (for example `115200` or `57600` for slower boards).
+- **Binary packets:** Replace the `packet(p)` function in the Lua recipe with
+  `string.pack(...)` and your own header/CRC. `Serial.tryWriteRaw()` is byte-exact
+  (preserves `0x00`, `0x0A`, and `0x0D`) and admits either a complete packet or none.
+- **Bidirectional commands:** Read incoming bytes from your MCU with `Serial.readBytes()`
+  and trigger `Mighty.command_async("start_vio")`, `"stop_vio"`, or `Mighty.reset_vio_pose(...)`.
+  See the [Lua API reference](/docs/lua) for all available commands.

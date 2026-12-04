@@ -1,0 +1,8 @@
+{
+  "title": "UART & Microcontrollers",
+  "pages": [
+    "index",
+    "esp32",
+    "arduino"
+  ]
+}
