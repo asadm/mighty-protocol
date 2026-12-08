@@ -141,6 +141,31 @@ With propellers removed and the aircraft disarmed:
 4. Cover the camera or interrupt the link on the bench to verify your configured
    navigation-loss failsafe behavior before attempting flight.
 
+## Barometer telemetry for higher-altitude flights
+
+For higher-altitude outdoor flights, sending the flight controller's barometer
+to Mighty helps maintain scale and position stability when the ground is far
+away, without affecting indoor or low-altitude flight.
+
+With the standard PX4 Lua bridge and a bidirectional UART configured in
+**Onboard** mode (`MAV_1_MODE = Onboard`, `MAV_1_RATE = 0` or `23040`), Mighty
+automatically requests `SCALED_PRESSURE` from PX4 at 20 Hz—no extra wiring or
+firmware changes are required.
+
+To verify barometer telemetry is flowing to Mighty:
+
+1. Confirm `MAV_1_MODE` is set to **Onboard** (`2`) and `MAV_1_RATE` is not
+   throttled to `1200` B/s (minimal or rate-capped modes can block requested
+   streams).
+2. In the QGroundControl **MAVLink Console**, run `mavlink status streams` and
+   confirm `SCALED_PRESSURE` is active on Mighty's MAVLink instance (or check
+   **Analyze Tools → MAVLink Inspector**).
+3. Confirm both **TX and RX** are wired and that the standard PX4 bridge is
+   installed (or that your custom Lua script calls `fc:request_telemetry()` and
+   `fc:ingest()`).
+4. Power on and start tracking on the ground before takeoff so Mighty captures
+   the ground-level pressure reference.
+
 ## References
 
 - [PX4 external position estimation (VIO / MAVLink)](https://docs.px4.io/main/en/ros/external_position_estimation#px4-mavlink-integration)

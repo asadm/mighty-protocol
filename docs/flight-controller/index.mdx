@@ -129,4 +129,26 @@ The first wired installation should verify actual packet rate, sensor offsets,
 heading alignment, delay, and behavior when tracking is interrupted. Follow the
 [ArduPilot guide](/docs/flight-controller/ardupilot) for the receiver setup.
 
+## Barometer telemetry for higher-altitude flights
+
+When flying outdoors at higher altitudes, barometer telemetry from your flight
+controller can help Mighty maintain consistent scale and stability while visual
+features are far from the camera. Low-altitude and indoor tracking do not rely
+on the barometer.
+
+The standard ArduPilot and PX4 Lua bridges automatically request barometer
+readings (`SCALED_PRESSURE`) over the same bidirectional UART link used for
+odometry—no extra wiring is required. To make sure Mighty receives it:
+
+- Wire both **TX and RX** between Mighty and the flight controller (plus common
+  ground).
+- Use the standard **ArduPilot** or **PX4** Lua bridge (or call
+  `fc:request_telemetry()` in a custom Lua script).
+- Power on and let tracking start while the aircraft is resting on the ground
+  before takeoff so the initial pressure reference matches ground level.
+
+See the [ArduPilot](/docs/flight-controller/ardupilot#barometer-telemetry-for-higher-altitude-flights)
+and [PX4](/docs/flight-controller/px4#barometer-telemetry-for-higher-altitude-flights)
+guides for controller-specific verification steps.
+
 For custom on-device programs, see the [Lua MAVLink API](/docs/lua/mavlink).

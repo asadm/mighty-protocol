@@ -358,6 +358,27 @@ will cause twitching rather than a tighter lock.
   camera view; hovering very low over a blank, featureless floor reduces visual
   features and parallax.
 
+### Barometer telemetry for higher-altitude flights
+
+For higher-altitude outdoor flights, sending the flight controller's barometer
+to Mighty helps maintain scale and position stability when the ground is far
+away, without affecting indoor or low-altitude flight.
+
+With the standard ArduPilot Lua bridge and a bidirectional MAVLink 2 UART
+(`SERIALx_PROTOCOL = 2`, both TX and RX wired), Mighty automatically requests
+`SCALED_PRESSURE` from ArduPilot at 20 Hz—no extra FC parameters are needed.
+
+To verify barometer telemetry is flowing to Mighty:
+
+1. Confirm the FC has a healthy barometer and that `SCALED_PRESSURE` appears in
+   QGroundControl (**Analyze Tools → MAVLink Inspector**) or Mission Planner
+   (**Ctrl+F → MAVLink Inspector**).
+2. Confirm both **TX and RX** are wired to the `SERIALx` port and that the
+   standard ArduPilot bridge is installed (or that your custom Lua script calls
+   `fc:request_telemetry()` and `fc:ingest()`).
+3. Power on and start tracking on the ground before takeoff so Mighty captures
+   the ground-level pressure reference.
+
 ## Troubleshooting
 
 | Wizard indication | Check |
