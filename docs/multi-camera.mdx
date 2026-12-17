@@ -63,7 +63,26 @@ per camera.
 ## Synchronizing camera shutter
 
 For stereo or any multi-camera capture where frames must represent the same
-instant, synchronize the shutter trigger.
+instant, synchronize the shutter trigger using the **6-pin 1.0 mm JST SH**
+connector on the **front (lens) side** of each camera.
+
+<img src="/multi-camera/sync-pinout.svg" alt="Mighty Camera 6-pin JST SH pinout (left to right: Pin 6 PWM, Pin 5 SYNC, Pin 4 GND, Pin 3 RXD, Pin 2 TXD, Pin 1 VIN) and two-camera shutter sync wiring where Camera 1 PWM drives both cameras' SYNC pins." width={1120} height={660} style={{ width: "100%", height: "auto" }} />
+
+Looking at the **front (lens) side** with the 6-pin connector at the top and
+USB-C on the back bottom edge, pins run **left to right** from Pin 6 to Pin 1,
+matching the PCB silkscreen:
+
+| Position (L → R) | Pin | Silkscreen | Signal | Shutter sync wiring |
+| --- | --- | --- | --- | --- |
+| 1 (leftmost) | Pin 6 | `PWM` | Trigger output | Connect Camera 1 `PWM` to the shared `SYNC` line; leave Camera 2 `PWM` unconnected |
+| 2 | Pin 5 | `SYNC` | Camera frame sync (FSYNC, 3.3 V) | Tie both cameras' `SYNC` pins together and to Camera 1 `PWM` |
+| 3 | Pin 4 | `GND` | Ground | Shared ground between cameras (or via a common USB host) |
+| 4 | Pin 3 | `RXD` | UART RX (3.3 V input) | Leave unconnected |
+| 5 | Pin 2 | `TXD` | UART TX (3.3 V output) | Leave unconnected |
+| 6 (rightmost) | Pin 1 | `VIN` | Power input (3–15 V DC) | Optional if powering via USB-C |
+
+> Always verify pin positions against the PCB silkscreen rather than cable wire
+> colors, and drive the shared `SYNC` line from only one camera's `PWM` pin.
 
 For a two-camera synced setup:
 
