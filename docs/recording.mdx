@@ -42,10 +42,11 @@ later, reconnect to `/viz` and click **Disable Auto Recording**.
   **Repair Bag** (or **Repair & Download**) to rebuild its index.
 
 Board-side recordings capture camera frames, IMU, VIO pose, calibration/noise
-metadata, and — when a MAVLink flight controller is connected — time-synced
-flight-controller telemetry (barometer, GPS, FC pose, rangefinder, and
-telemetry events). See [What's recorded](#whats-recorded-on-the-board) below
-for the exact ROS bag topics.
+metadata, and — when a flight controller is connected over the
+[MAVLink Lua bridge](/docs/lua/mavlink) — time-synced flight-controller
+telemetry (barometer, GPS, FC pose, rangefinder, and telemetry events). See
+[What's recorded](#whats-recorded-on-the-board) below for the exact ROS bag
+topics.
 
 ## Record from the visualizer
 
@@ -85,9 +86,12 @@ include:
 - `/pose_opt` and `/pose_unopt` — onboard VIO pose output (`geometry_msgs/PoseStamped`, when VIO is running)
 - `/calib` and `/noise` — camera/IMU calibration and vibration filter metadata
 
-When a MAVLink flight controller is connected, Mighty also records time-synced
-flight-controller telemetry (aligned to Mighty's IMU clock) whenever those
-streams are present:
+When a flight controller is connected via the
+[MAVLink Lua bridge](/docs/lua/mavlink) (see also
+[Flight-controller integration](/docs/flight-controller)), Mighty also records
+time-synced flight-controller telemetry (aligned to Mighty's IMU clock)
+whenever those streams are present. These MAVLink topics require the Lua bridge
+to be running on the board:
 
 - `/barometer` — absolute atmospheric pressure in Pascals (`sensor_msgs/FluidPressure`, from `SCALED_PRESSURE`)
 - `/gps` — GPS fix (`sensor_msgs/NavSatFix`)
