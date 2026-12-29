@@ -379,6 +379,12 @@ class MightyClient:
     def loop_closure_status(self) -> Dict[str, Any]:
         return self.command("loop_closure", b"status")
 
+    def set_depth_estimation_enabled(self, enabled: bool) -> Dict[str, Any]:
+        return self.command("depth_estimation", b"on" if enabled else b"off")
+
+    def depth_estimation_status(self) -> Dict[str, Any]:
+        return self.command("depth_estimation", b"status")
+
     def set_loopclosure_calibration_yaml(self, yaml_or_path: str) -> bool:
         if not self._loopclosure:
             self._emit_error("loopclosure", "disabled", "loopclosure option is disabled")
