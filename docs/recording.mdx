@@ -7,6 +7,44 @@ Mighty can record ROS bag v1 files from the browser visualizer or directly to
 its mounted SD card. Recording works independently of VIO — you can record in
 Preview mode or concurrently while VIO is running.
 
+## Auto-record to SD card with VIO
+
+If you want Mighty to automatically capture a flight log every time VIO runs
+(without needing a browser attached or pressing the board button), enable
+automatic SD card recording.
+
+### How to enable
+
+1. Insert a microSD card into Mighty Camera and plug it into your machine.
+2. Open [mightycamera.com/viz](https://mightycamera.com/viz) and wait for the
+   board to connect.
+3. Expand the **Recording** tab in the sidebar (collapsed by default).
+4. Under **Record to SD card automatically with VIO**, click
+   **Enable Auto Recording**.
+
+The setting is saved on the board and persists across reboots. To turn it off
+later, reconnect to `/viz` and click **Disable Auto Recording**.
+
+### What happens
+
+- **Starts and stops with VIO:** Whenever VIO starts (on boot, via button press,
+  or from `/viz`), Mighty automatically starts writing a new `rec-NNNNNN.bag`
+  file to `/mnt/sdcard`, and stops and finalizes the bag when VIO stops.
+- **No SD card detected:** If auto-recording is enabled without an SD card
+  mounted, VIO still runs normally without recording.
+- **Live images pause while recording:** While SD recording is active, live
+  camera image streaming to the visualizer is paused to save bandwidth and CPU.
+- **VIO performance note:** Recording while VIO is running can affect VIO
+  quality and speed, so keep it enabled for debugging flights and disable it
+  when you want maximum VIO headroom.
+- **Power loss mid-flight:** If power is cut before VIO stops, the bag is saved
+  on the SD card and marked **Needs Repair** in the SD card browser — use
+  **Repair Bag** (or **Repair & Download**) to rebuild its index.
+
+Board-side recordings include `/cam0/image_raw/compressed`, `/imu0`,
+`/imu0/temperature` (when available), `/barometer` (when a MAVLink flight
+controller streaming `SCALED_PRESSURE` is connected), `/calib`, and `/noise`.
+
 ## Record from the visualizer
 
 All recording controls live in the **Recording** tab in the visualizer sidebar
@@ -22,10 +60,6 @@ All recording controls live in the **Recording** tab in the visualizer sidebar
 
 The visualizer downloads a `.bag` file when recording stops. Keep the browser
 tab open until the download starts.
-
-In the same **Recording** tab, you can also toggle **Record to SD card
-automatically with VIO** to start and stop an on-board SD card recording
-whenever VIO starts or stops.
 
 ## Record on the board (button controls)
 
