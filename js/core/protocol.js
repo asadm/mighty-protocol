@@ -25,6 +25,7 @@ const TYPE = {
   FEA3: "FEA3",
   PCLD: "PCLD",
   VXL1: "VXL1",
+  OBST: "OBST",
   KEYF: "KEYF",
   CMD: "CMD ",
   CRES: "CRES",
@@ -1857,6 +1858,66 @@ function decodeVoxelPayload(payload) {
     states:new Uint8Array(count).fill(2),occupancy:new Uint8Array(count).fill(200),intensity:new Uint8Array(count).fill(150),support:new Uint8Array(count).fill(3),visible:new Uint8Array(count).fill(1)};
 }
 
+// OBST v1 payload (big-endian, aligned with MAVLink OBSTACLE_DISTANCE #330):
+// [0] version(u8=1), [1] frame(u8=12 BODY_FRD), [2..3] numSectors(u16=72),
+// [4..11] timestampNs(u64), [12..13] minDistCm(u16), [14..15] maxDistCm(u16),
+// [16..17] incrementMdeg(u16=5000), [18..19] angleOffsetMdeg(i16=0),
+// [20..23] occupiedVoxels(u32), [24..] distancesCm[numSectors](u16[]).
+function decodeObstaclePayload(payload) {
+  const bytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload);
+  if (bytes.length < 24) throw new Error("Truncated OBST payload");
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const version = bytes[0];
+  const frame = bytes[1];
+  const numSectors = dv.getUint16(2, false);
+  if (version !== 1 || numSectors < 1 || numSectors > 360 || bytes.length !== 24 + numSectors * 2) {
+    throw new Error("Invalid OBST payload");
+  }
+  const timestampNs = dv.getBigUint64(4, false);
+  const minDistanceCm = dv.getUint16(12, false);
+  const maxDistanceCm = dv.getUint16(14, false);
+  const incrementDeg = dv.getUint16(16, false) / 1000;
+  const angleOffsetDeg = dv.getInt16(18, false) / 1000;
+  const occupiedVoxels = dv.getUint32(20, false);
+  const distancesCm = new Uint16Array(numSectors);
+  let sectorsHit = 0;
+  let minHitCm = 65535;
+  let minHitSector = -1;
+  for (let i = 0; i < numSectors; i++) {
+    const d = dv.getUint16(24 + i * 2, false);
+    distancesCm[i] = d;
+    if (d <= maxDistanceCm) {
+      sectorsHit++;
+      if (d < minHitCm) {
+        minHitCm = d;
+        minHitSector = i;
+      }
+    }
+  }
+  let minHitBearingDeg = null;
+  if (minHitSector >= 0) {
+    let deg = angleOffsetDeg + minHitSector * incrementDeg;
+    while (deg > 180) deg -= 360;
+    while (deg <= -180) deg += 360;
+    minHitBearingDeg = deg;
+  }
+  return {
+    version,
+    frame,
+    numSectors,
+    timestampNs,
+    minDistanceCm,
+    maxDistanceCm,
+    incrementDeg,
+    angleOffsetDeg,
+    occupiedVoxels,
+    distancesCm,
+    sectorsHit,
+    minHitCm,
+    minHitBearingDeg,
+  };
+}
+
 function decodePcldPayload(payload) {
   const u8 = toU8(payload);
   let off = 0;
@@ -2059,6 +2120,7 @@ const api = {
   decodeFea3Payload,
   decodePcldPayload,
   decodeVoxelPayload,
+  decodeObstaclePayload,
   decodeCommandPayload,
   decodeResetVioPosePayload,
   decodeTrackerRectPayload,
@@ -2130,6 +2192,7 @@ export {
   decodeFea3Payload,
   decodePcldPayload,
   decodeVoxelPayload,
+  decodeObstaclePayload,
   decodeCommandPayload,
   decodeResetVioPosePayload,
   decodeTrackerRectPayload,
